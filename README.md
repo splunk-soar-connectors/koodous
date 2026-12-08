@@ -651,7 +651,7 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 **query_parameters** | optional | Parameters to append to the URL (JSON object or query string). An example is ?key=value&key2=value2 | string | |
 **body** | optional | Request body as a JSON object, for example {"key": "value"}. | string | |
 **timeout** | optional | Request timeout in seconds. Must be positive. Defaults to 30. | numeric | |
-**verify_ssl** | optional | Verify the server certificate. The SOAR form defaults to true. Uses the asset setting when no value is submitted. | boolean | |
+**verify_ssl** | optional | TLS verification mode: "asset" inherits the asset setting; "true" or "false" overrides it. | string | |
 
 #### Action Output
 
@@ -665,7 +665,7 @@ action_result.parameter.headers | string | | |
 action_result.parameter.query_parameters | string | | |
 action_result.parameter.body | string | | |
 action_result.parameter.timeout | numeric | | |
-action_result.parameter.verify_ssl | boolean | | |
+action_result.parameter.verify_ssl | string | | |
 action_result.data.\*.status_code | numeric | | 200 404 500 |
 action_result.data.\*.response | string | | |
 summary.total_objects | numeric | | 1 |

@@ -189,15 +189,24 @@ def _run_action(action, params, soar, *, success=True) -> object:
     return added_results[0]
 
 
-def test_get_report_preserves_irregular_mocked_analysis(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "submitted_params",
+    [
+        {"sha256": SHA256},
+        {"sha256": SHA256, "attempts": "1"},
+    ],
+    ids=["omitted-default", "preserve-submitted-type"],
+)
+def test_get_report_preserves_irregular_mocked_analysis(
+    monkeypatch, submitted_params
+) -> None:
     overview, analysis = _api_payloads()
     calls = _install_mock_api(monkeypatch, overview, analysis)
 
-    output = _run_action(
-        get_report, GetReportParams(sha256=SHA256, attempts=1), _soar()
-    )
+    output = _run_action(get_report, GetReportParams(**submitted_params), _soar())
 
     assert output.get_status() is True
+    assert output.get_param() == submitted_params
     assert output.get_data() == [{"overview": overview, "analysis": analysis}]
     assert output.get_summary() == {"sha256": SHA256, "analysis_complete": True}
     assert output.get_message() == "Successfully retrieved overview and analysis"
@@ -286,7 +295,11 @@ def test_report_actions_preserve_latest_overview_when_polling_fails(
     assert ("GET", f"/apks/{SHA256}/analysis") not in calls
 
 
-@pytest.mark.parametrize("attempt_params", [{}, {"attempts": 10}])
+@pytest.mark.parametrize(
+    "attempt_params",
+    [{}, {"attempts": 10}, {"attempts": "10"}],
+    ids=["omitted-default", "submitted-integer", "preserve-submitted-type"],
+)
 def test_detonate_file_preserves_irregular_mocked_analysis(
     monkeypatch, attempt_params
 ) -> None:
@@ -308,12 +321,7 @@ def test_detonate_file_preserves_irregular_mocked_analysis(
     )
 
     assert output.get_status() is True
-    assert output.get_param() == {
-        "vault_id": "mock-vault-id",
-        "analysis_type": "all",
-        "force_yara_analysis": None,
-        **attempt_params,
-    }
+    assert output.get_param() == {"vault_id": "mock-vault-id", **attempt_params}
     assert output.get_data() == [{"overview": overview, "analysis": analysis}]
     assert output.get_summary() == {"sha256": SHA256, "analysis_complete": True}
     assert output.get_message() == "Successfully retrieved overview and analysis"

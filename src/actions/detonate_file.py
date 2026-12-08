@@ -16,6 +16,7 @@
 from typing import Any
 
 from httpx2 import RequestError
+from pydantic import PrivateAttr
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import (
     ActionOutput,
@@ -40,6 +41,8 @@ from ..helper import (
 
 
 class DetonateFileParams(Params):
+    _legacy_parameters: dict[str, Any] = PrivateAttr(default_factory=dict)
+
     vault_id: str = Param(
         description="Vault ID of file to detonate",
         primary=True,
@@ -61,11 +64,13 @@ class DetonateFileParams(Params):
     )
 
     def __init__(self, **data: Any) -> None:
+        legacy_parameters = dict(data)
         if "attempts" in data:
             data["attempts"] = normalize_attempts(data["attempts"])
         if data.get("force_yara_analysis") == "":
             data["force_yara_analysis"] = False
         super().__init__(**data)
+        self._legacy_parameters = legacy_parameters
 
 
 class ApiKeyOutput(ActionOutput):
@@ -687,14 +692,11 @@ def detonate_file(
             soar.set_summary(summary)
             soar.set_message(message)
             output = DetonateFileOutput(**result_data)
-            if attempts_supplied:
-                return output
-
-            # Override the parameter record because the SDK adapter includes defaults.
+            # Return ActionResult to preserve the legacy parameter record.
             result = ActionResult(
                 status=True,
                 message=message,
-                param=params.model_dump(exclude={"attempts"}),
+                param=params._legacy_parameters,
             )
             result.add_data(output.model_dump(by_alias=True))
             result.set_summary(summary.model_dump(by_alias=True))
@@ -710,7 +712,7 @@ def detonate_file(
     result = ActionResult(
         status=False,
         message=message,
-        param=params.model_dump(exclude_unset=True, exclude_none=True),
+        param=params._legacy_parameters,
     )
     if sha256 and (progress or polling):
         if result_data:

@@ -32,6 +32,7 @@ from ..helper import request
 SUPPORTED_HTTP_METHODS = parse_json_schema_extra(
     SDKMakeRequestParams.model_fields["http_method"].json_schema_extra
 )["value_list"]
+VERIFY_SSL_MODES = ("asset", "true", "false")
 
 
 class MakeRequestParams(SDKMakeRequestParams):
@@ -58,11 +59,20 @@ class MakeRequestParams(SDKMakeRequestParams):
         description="Request timeout in seconds. Must be positive. Defaults to 30.",
         required=False,
     )
-    verify_ssl: bool = Param(
-        description="Verify the server certificate. The SOAR form defaults to true. Uses the asset setting when no value is submitted.",
+    verify_ssl: str = Param(
+        description='TLS verification mode: "asset" inherits the asset setting; "true" or "false" overrides it.',
         required=False,
-        default=True,
+        default="asset",
+        value_list=list(VERIFY_SSL_MODES),
     )
+
+    def __init__(self, **data: Any) -> None:
+        # Accept boolean values from playbooks created before the mode selector.
+        if isinstance(data.get("verify_ssl"), bool):
+            data["verify_ssl"] = str(data["verify_ssl"]).lower()
+        elif isinstance(data.get("verify_ssl"), str):
+            data["verify_ssl"] = data["verify_ssl"].strip().lower()
+        super().__init__(**data)
 
 
 class MakeRequestOutput(SDKMakeRequestOutput):
@@ -136,7 +146,9 @@ def make_request(params: MakeRequestParams, asset: Asset) -> MakeRequestOutput:
     body = _parse_json_object(params.body, "body")
     if params.timeout is not None and params.timeout <= 0:
         raise ActionFailure("timeout must be a positive number of seconds")
-    verify_ssl = params.verify_ssl if "verify_ssl" in params.model_fields_set else None
+    if params.verify_ssl not in VERIFY_SSL_MODES:
+        raise ActionFailure(f"verify_ssl must be one of {', '.join(VERIFY_SSL_MODES)}")
+    verify_ssl = None if params.verify_ssl == "asset" else params.verify_ssl == "true"
 
     # Put both sources in `params` so repeated keys survive HTTPX's URL parameter merge.
     request_endpoint = urlunsplit(("", "", path, "", ""))

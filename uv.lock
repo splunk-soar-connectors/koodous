@@ -525,6 +525,7 @@ version = "3.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "httpx2" },
+    { name = "pydantic" },
     { name = "splunk-soar-sdk" },
 ]
 
@@ -542,7 +543,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "httpx2", specifier = "==2.16.2" },
-    { name = "splunk-soar-sdk", specifier = "==8.0.2" },
+    { name = "pydantic", specifier = ">=2.14.3,<3" },
+    { name = "splunk-soar-sdk", specifier = "==9.0.1" },
 ]
 
 [package.metadata.requires-dev]
@@ -1125,7 +1127,7 @@ wheels = [
 
 [[package]]
 name = "splunk-soar-sdk"
-version = "8.0.2"
+version = "9.0.1"
 source = { registry = "https://pypi.python.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -1157,9 +1159,9 @@ dependencies = [
     { name = "typer" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/79/ae/ef540ebf2b19f474d7890efd5550bdc576188a095639660ae63227faef0d/splunk_soar_sdk-8.0.2.tar.gz", hash = "sha256:7f0cf2c3ba8b46684b36dd486d1b39e7f1a6ead75b5d6f7e49d8124bcd1f6710", size = 1123253, upload-time = "2026-11-25T18:14:16.641Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b1/80/1f71bf73ae4fadda84aed37d7f028741f640bc01c8e4e6d3dcf25ad8780c/splunk_soar_sdk-9.0.1.tar.gz", hash = "sha256:ad91e9305874e74175418d9e7edf2f96292353c0e48cd0c5bb07c097ee6b388c", size = 1129199, upload-time = "2026-12-03T00:43:29.229Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/5d/00a65020253f116ade5e9c72f774eb1af2e451b1222524a70282b419a8f2/splunk_soar_sdk-8.0.2-py3-none-any.whl", hash = "sha256:7dd09c858cebdfa2dead416a7efe09101b36a18a5a1ce1b8197adefb3cd80c4d", size = 259911, upload-time = "2026-11-25T18:14:15.218Z" },
+    { url = "https://files.pythonhosted.org/packages/65/00/bf02a293433e2dc2408589bd32bf052d29c7066d2f580ffb1c253fdb9eac/splunk_soar_sdk-9.0.1-py3-none-any.whl", hash = "sha256:a5583cd760623180dec95332f5088cedd90ec00cb684bdf0204238b411f65776", size = 261577, upload-time = "2026-12-03T00:43:27.719Z" },
 ]
 
 [[package]]
