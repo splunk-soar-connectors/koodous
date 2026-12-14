@@ -29,18 +29,6 @@ MAX_PROGRESS_SILENCE_SECONDS = 240
 MAX_AUTOMATIC_RATE_LIMIT_WAIT_SECONDS = 240
 
 
-def normalize_attempts(attempts: Any) -> Any:
-    """Truncate numeric floats and accept only integer strings as in the legacy app."""
-    if isinstance(attempts, float | str):
-        try:
-            return int(attempts)
-        except (OverflowError, ValueError) as error:
-            raise ValueError(
-                "attempts must be a finite number or an integer string"
-            ) from error
-    return attempts
-
-
 def validate_sha256(value: object) -> str:
     """Validate a SHA-256 hash before using it as an API path segment."""
     if not isinstance(value, str) or re.fullmatch(r"[0-9a-fA-F]{64}", value) is None:

@@ -21,6 +21,7 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
+from pydantic import ValidationError
 from soar_sdk.action_results import ActionResult, PermissiveActionOutput
 from soar_sdk.app import App
 from soar_sdk.exceptions import ActionFailure, SoarAPIError
@@ -175,7 +176,9 @@ def _attachment(sha256: str) -> SimpleNamespace:
 def _run_action(action, params, soar, *, success=True) -> object:
     output = action(params, soar, _asset())
     if success:
-        assert isinstance(output, PermissiveActionOutput | ActionResult)
+        assert isinstance(output, PermissiveActionOutput)
+    else:
+        assert isinstance(output, ActionResult)
     added_results = []
     status = App._adapt_action_result(
         output,
@@ -203,10 +206,11 @@ def test_get_report_preserves_irregular_mocked_analysis(
     overview, analysis = _api_payloads()
     calls = _install_mock_api(monkeypatch, overview, analysis)
 
-    output = _run_action(get_report, GetReportParams(**submitted_params), _soar())
+    params = GetReportParams(**submitted_params)
+    output = _run_action(get_report, params, _soar())
 
     assert output.get_status() is True
-    assert output.get_param() == submitted_params
+    assert output.get_param() == params.model_dump()
     assert output.get_data() == [{"overview": overview, "analysis": analysis}]
     assert output.get_summary() == {"sha256": SHA256, "analysis_complete": True}
     assert output.get_message() == "Successfully retrieved overview and analysis"
@@ -251,7 +255,7 @@ def test_report_actions_preserve_overview_when_analysis_fetch_fails(
 
     assert result.get_data() == [{"overview": overview}]
     assert result.get_summary() == {"sha256": SHA256, "analysis_complete": False}
-    assert result.get_param() == submitted_params
+    assert result.get_param() == params.model_dump()
     assert message in result.get_message()
     assert calls == [*expected_calls, ("GET", f"/apks/{SHA256}/analysis")]
 
@@ -287,9 +291,7 @@ def test_report_actions_preserve_latest_overview_when_polling_fails(
 
     assert result.get_data() == [{"overview": overview}]
     assert result.get_summary() == {"sha256": SHA256, "analysis_complete": False}
-    assert result.get_param() == params.model_dump(
-        exclude_unset=True, exclude_none=True
-    )
+    assert result.get_param() == params.model_dump()
     assert message in result.get_message()
     assert calls.count(("GET", f"/apks/{SHA256}")) == len(responses)
     assert ("GET", f"/apks/{SHA256}/analysis") not in calls
@@ -314,14 +316,11 @@ def test_detonate_file_preserves_irregular_mocked_analysis(
     soar = _soar()
     soar.vault = SimpleNamespace(get_attachment=lambda vault_id: [attachment])
 
-    output = _run_action(
-        detonate_file,
-        DetonateFileParams(vault_id="mock-vault-id", **attempt_params),
-        soar,
-    )
+    params = DetonateFileParams(vault_id="mock-vault-id", **attempt_params)
+    output = _run_action(detonate_file, params, soar)
 
     assert output.get_status() is True
-    assert output.get_param() == {"vault_id": "mock-vault-id", **attempt_params}
+    assert output.get_param() == params.model_dump()
     assert output.get_data() == [{"overview": overview, "analysis": analysis}]
     assert output.get_summary() == {"sha256": SHA256, "analysis_complete": True}
     assert output.get_message() == "Successfully retrieved overview and analysis"
@@ -334,9 +333,9 @@ def test_detonate_file_preserves_irregular_mocked_analysis(
 
 @pytest.mark.parametrize("params_cls", [DetonateFileParams, GetReportParams])
 @pytest.mark.parametrize(
-    ("attempts", "expected"), [(10.56, 10), (-5.9, -5), (10.0, 10), ("10", 10)]
+    ("attempts", "expected"), [(-5, -5), (10.0, 10), ("10", 10), ("10.0", 10)]
 )
-def test_report_params_convert_legacy_attempts(params_cls, attempts, expected):
+def test_report_params_accept_whole_number_attempts(params_cls, attempts, expected):
     params = params_cls.model_validate(
         {"vault_id": "mock-vault-id", "attempts": attempts}
     )
@@ -345,9 +344,16 @@ def test_report_params_convert_legacy_attempts(params_cls, attempts, expected):
 
 
 @pytest.mark.parametrize("params_cls", [DetonateFileParams, GetReportParams])
-@pytest.mark.parametrize("attempts", ["10.56", "10.0", "-12.345"])
+@pytest.mark.parametrize("attempts", [10.56, -5.9])
+def test_report_params_reject_fractional_attempts(params_cls, attempts):
+    with pytest.raises(ValueError, match="fractional part"):
+        params_cls.model_validate({"vault_id": "mock-vault-id", "attempts": attempts})
+
+
+@pytest.mark.parametrize("params_cls", [DetonateFileParams, GetReportParams])
+@pytest.mark.parametrize("attempts", ["10.56", "-12.345"])
 def test_report_params_reject_decimal_attempt_strings(params_cls, attempts):
-    with pytest.raises(ValueError, match="attempts must be a finite number"):
+    with pytest.raises(ValidationError):
         params_cls.model_validate({"vault_id": "mock-vault-id", "attempts": attempts})
 
 
@@ -361,13 +367,13 @@ def test_report_params_keep_legacy_attempt_defaults(params_cls, expected):
 
 @pytest.mark.parametrize(
     ("has_yara_result", "force_yara_analysis", "starts_yara"),
-    [(True, False, False), (True, "", False), (False, False, True), (True, True, True)],
-    ids=["existing-result", "legacy-empty-force", "first-scan", "forced-rescan"],
+    [(True, False, False), (False, False, True), (True, True, True)],
+    ids=["existing-result", "first-scan", "forced-rescan"],
 )
 def test_yara_detonation_returns_overview_when_ready(
     monkeypatch,
     has_yara_result: bool,
-    force_yara_analysis: bool | str,
+    force_yara_analysis: bool,
     starts_yara: bool,
 ) -> None:
     overview, _ = _api_payloads()
@@ -456,11 +462,7 @@ def test_detonate_file_fails_on_analysis_submission_405(monkeypatch, kind):
         result.get_message()
         == f"Koodous rejected the {kind} analysis submission (HTTP 405)"
     )
-    assert result.get_param() == {
-        "vault_id": "mock-vault-id",
-        "analysis_type": kind,
-        "attempts": 1,
-    }
+    assert result.get_param() == params.model_dump()
     assert [call.args[1:] for call in request.call_args_list] == [
         ("GET", f"/apks/{SHA256}"),
         ("GET", f"/apks/{SHA256}/analyze_{kind}/"),
@@ -524,12 +526,11 @@ def test_detonate_file_preserves_progress_after_accepted_submission(
 def test_detonate_file_rejects_blank_analysis_type(monkeypatch):
     calls = _install_case_api(monkeypatch, {}, {})
     submitted = {"vault_id": "mock-vault-id", "analysis_type": ""}
-    result = _run_action(
-        detonate_file, DetonateFileParams(**submitted), _soar(), success=False
-    )
+    params = DetonateFileParams(**submitted)
+    result = _run_action(detonate_file, params, _soar(), success=False)
 
     assert "valid analysis_type" in result.get_message()
-    assert result.get_param() == submitted
+    assert result.get_param() == params.model_dump()
     assert calls == []
 
 
@@ -567,9 +568,7 @@ def test_vault_actions_reject_invalid_sha256_before_koodous_request(
     result = _run_action(action, params, soar, success=False)
 
     assert result.get_message() == message
-    assert result.get_param() == params.model_dump(
-        exclude_unset=True, exclude_none=True
-    )
+    assert result.get_param() == params.model_dump()
     assert calls == []
 
 
@@ -585,7 +584,7 @@ def test_get_report_rejects_invalid_direct_sha256_before_koodous_request(
     assert (
         result.get_message() == "SHA-256 must contain exactly 64 hexadecimal characters"
     )
-    assert result.get_param() == {"sha256": sha256}
+    assert result.get_param() == params.model_dump()
     assert calls == []
 
 
@@ -615,10 +614,11 @@ def test_report_actions_keep_parameters_on_vault_errors(
         get_attachment=Mock(return_value=attachments, side_effect=error)
     )
 
-    result = _run_action(action, params_cls(**submitted), soar, success=False)
+    params = params_cls(**submitted)
+    result = _run_action(action, params, soar, success=False)
 
     assert result.get_message() == message
-    assert result.get_param() == submitted
+    assert result.get_param() == params.model_dump()
     assert result.get_data() == []
     assert result.get_summary() == {}
     assert calls == []
@@ -647,9 +647,7 @@ def test_report_actions_keep_parameters_on_missing_file_identifier(
     result = _run_action(action, params, _soar(), success=False)
 
     assert result.get_message() == message
-    assert result.get_param() == params.model_dump(
-        exclude_unset=True, exclude_none=True
-    )
+    assert result.get_param() == params.model_dump()
     assert calls == []
 
 
@@ -671,7 +669,7 @@ def test_report_actions_keep_parameters_on_initial_koodous_error(
     result = _run_action(action, params, soar, success=False)
 
     assert "HTTP 500" in result.get_message()
-    assert result.get_param() == submitted
+    assert result.get_param() == params.model_dump()
     assert result.get_summary() == {}
     assert calls == [("GET", f"/apks/{sha256}")]
 
@@ -717,7 +715,7 @@ def test_polling_timeout_preserves_partial_result(
         result.get_message()
         == f"Polling attempts were exhausted before the {analysis_name} completed"
     )
-    assert result.get_param() == submitted_params
+    assert result.get_param() == params.model_dump()
     initial_lookups = 1 if action is detonate_file else 0
     assert calls.count(("GET", f"/apks/{SHA256}")) == initial_lookups + expected_polls
 
@@ -751,6 +749,13 @@ def test_detonate_file_nonpositive_attempts_use_one_mocked_poll(
         ("GET", f"/apks/{SHA256}"),
         ("GET", f"/apks/{SHA256}/analysis"),
     ]
+
+
+def test_detonate_file_rejects_empty_force_yara_analysis():
+    with pytest.raises(ValidationError):
+        DetonateFileParams.model_validate(
+            {"vault_id": "mock-vault-id", "force_yara_analysis": ""}
+        )
 
 
 def test_detonate_file_retries_rate_limit_without_upload(monkeypatch) -> None:
@@ -927,7 +932,7 @@ def test_detonate_file_stops_on_upload_error(monkeypatch, status, message):
     result = _run_action(detonate_file, params, soar, success=False)
 
     assert message in result.get_message()
-    assert result.get_param() == {"vault_id": "mock-vault-id"}
+    assert result.get_param() == params.model_dump()
     assert request.call_count == 2
 
 
@@ -947,12 +952,11 @@ def test_detonate_file_rejects_invalid_upload_url_before_post(monkeypatch, respo
     soar = _soar()
     soar.vault = SimpleNamespace(get_attachment=lambda **_: [_attachment(SHA256)])
 
-    result = _run_action(
-        detonate_file, DetonateFileParams(vault_id="mock-vault-id"), soar, success=False
-    )
+    params = DetonateFileParams(vault_id="mock-vault-id")
+    result = _run_action(detonate_file, params, soar, success=False)
 
     assert result.get_message() == "Koodous API did not return a valid APK upload URL"
-    assert result.get_param() == {"vault_id": "mock-vault-id"}
+    assert result.get_param() == params.model_dump()
     request.assert_called_once()
 
 

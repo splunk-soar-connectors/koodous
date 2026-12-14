@@ -59,7 +59,7 @@ def test_make_request_accepts_sdk_methods(http_calls, method):
     assert [request.method for request in requests] == [method]
     assert output.model_dump(by_alias=True) == {
         "status_code": 200,
-        "response": "mock response",
+        "response_body": "mock response",
     }
 
 
@@ -94,6 +94,7 @@ def test_make_request_expands_json_arrays_and_preserves_endpoint_query(http_call
     requests, _ = http_calls
     asset = SimpleNamespace(api_key="mock-key", verify_server_cert=True)
     params = MakeRequestParams(
+        http_method="GET",
         endpoint="/apks/?search=endpoint&search=&page=2",
         query_parameters='{"search":["input","another",""],"limit":10,"enabled":true,"blank":null,"page":[]}',
     )
@@ -114,14 +115,14 @@ def test_make_request_expands_json_arrays_and_preserves_endpoint_query(http_call
     assert sent.url.params["blank"] == ""
 
 
-def test_make_request_defaults_to_get_and_asset_tls_setting(http_calls):
+def test_make_request_uses_sdk_tls_default(http_calls):
     requests, client_settings = http_calls
     asset = SimpleNamespace(api_key="mock-key", verify_server_cert=False)
 
-    make_request(MakeRequestParams(endpoint="/apks/"), asset)
+    make_request(MakeRequestParams(http_method="GET", endpoint="/apks/"), asset)
 
     assert [request.method for request in requests] == ["GET"]
-    assert client_settings == [(False, 30)]
+    assert client_settings == [(True, 30)]
 
 
 @pytest.mark.parametrize(
@@ -171,7 +172,6 @@ def test_make_request_restricts_redirects_to_koodous_origin(
 @pytest.mark.parametrize(
     ("params", "message"),
     [
-        ({"http_method": "TRACE"}, "http_method must be one of"),
         ({"endpoint": "https://example.invalid/apks"}, "relative Koodous API path"),
         ({"endpoint": "//[invalid"}, "relative Koodous API path"),
         ({"endpoint": "apks"}, "must begin with a single"),
@@ -194,7 +194,9 @@ def test_make_request_rejects_invalid_options_without_sending(
 ):
     requests, _ = http_calls
     asset = SimpleNamespace(api_key="mock-key", verify_server_cert=True)
-    request_params = MakeRequestParams(**{"endpoint": "/apks/", **params})
+    request_params = MakeRequestParams(
+        **{"http_method": "GET", "endpoint": "/apks/", **params}
+    )
 
     with pytest.raises(ActionFailure, match=message):
         make_request(request_params, asset)

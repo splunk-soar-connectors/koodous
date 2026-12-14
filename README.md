@@ -21,8 +21,10 @@ This app integrates with Koodous to analyze APK files
 
 ## Note:
 
-If negative or zero value is passed in the 'attempts' parameter in 'detonate_file' and 'get_report'
-action, it will be considered as 1.
+- Detonate File and Get Report reject fractional `attempts` values; the legacy actions truncated them.
+- Detonate File rejects an empty `force_yara_analysis` value instead of treating it as false.
+- Successful report actions use SDK-validated parameters. `action_result.parameter` may include defaults and coerced values.
+- Zero or negative `attempts` values are treated as 1 in Detonate File and Get Report.
 
 ### Configuration variables
 
@@ -77,8 +79,8 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **vault_id** | required | Vault ID of file to detonate | string | `vault id` `sha1` |
 **analysis_type** | optional | Type of analysis | string | |
-**attempts** | optional | Number of attempts to make while polling | numeric | |
-**force_yara_analysis** | optional | Perform Yara analysis | boolean | |
+**attempts** | optional | Whole number of attempts to make while polling; fractional values are rejected | numeric | |
+**force_yara_analysis** | optional | Perform Yara analysis; empty strings are rejected | boolean | |
 
 #### Action Output
 
@@ -363,7 +365,7 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **sha256** | optional | SHA256 hash of file to get analysis of | string | `sha256` |
 **vault_id** | optional | Vault ID, will check if there is an existing report for this file | string | `vault id` `sha1` |
-**attempts** | optional | Number of attempts to make while polling | numeric | |
+**attempts** | optional | Whole number of attempts to make while polling; fractional values are rejected | numeric | |
 
 #### Action Output
 
@@ -645,13 +647,13 @@ Read only: **False**
 
 PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
-**http_method** | optional | HTTP method. Choose from GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS. | string | |
-**endpoint** | required | Relative Koodous API path, for example /apks | string | |
-**headers** | optional | HTTP headers as a JSON object with string values, for example {"Accept": "application/json"}. Authorization uses the asset API key. | string | |
+**http_method** | required | The HTTP method to use for the request. | string | |
+**endpoint** | required | The endpoint to send the request to. | string | |
+**headers** | optional | The headers to send with the request (JSON object). An example is {'Content-Type': 'application/json'} | string | |
 **query_parameters** | optional | Parameters to append to the URL (JSON object or query string). An example is ?key=value&key2=value2 | string | |
-**body** | optional | Request body as a JSON object, for example {"key": "value"}. | string | |
-**timeout** | optional | Request timeout in seconds. Must be positive. Defaults to 30. | numeric | |
-**verify_ssl** | optional | TLS verification mode: "asset" inherits the asset setting; "true" or "false" overrides it. | string | |
+**body** | optional | The body to send with the request (JSON object). An example is {'key': 'value', 'key2': 'value2'} | string | |
+**timeout** | optional | The timeout for the request in seconds. | numeric | |
+**verify_ssl** | optional | Whether to verify the SSL certificate. Default is True. | boolean | |
 
 #### Action Output
 
@@ -665,9 +667,9 @@ action_result.parameter.headers | string | | |
 action_result.parameter.query_parameters | string | | |
 action_result.parameter.body | string | | |
 action_result.parameter.timeout | numeric | | |
-action_result.parameter.verify_ssl | string | | |
+action_result.parameter.verify_ssl | boolean | | |
 action_result.data.\*.status_code | numeric | | 200 404 500 |
-action_result.data.\*.response | string | | |
+action_result.data.\*.response_body | string | | {"key": "value"} |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 

@@ -13,10 +13,7 @@
 # limitations under the License.
 """Detonate file action."""
 
-from typing import Any
-
 from httpx2 import RequestError
-from pydantic import PrivateAttr
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import (
     ActionOutput,
@@ -32,7 +29,6 @@ from ..helper import (
     check_response_status,
     fetch_analysis,
     fetch_upload_url,
-    normalize_attempts,
     poll_overview,
     request,
     response_data,
@@ -41,8 +37,6 @@ from ..helper import (
 
 
 class DetonateFileParams(Params):
-    _legacy_parameters: dict[str, Any] = PrivateAttr(default_factory=dict)
-
     vault_id: str = Param(
         description="Vault ID of file to detonate",
         primary=True,
@@ -55,22 +49,13 @@ class DetonateFileParams(Params):
         value_list=["static", "dynamic", "yara", "all"],
     )
     attempts: int = Param(
-        description="Number of attempts to make while polling",
+        description="Whole number of attempts to make while polling; fractional values are rejected",
         required=False,
         default=10,
     )
     force_yara_analysis: bool | None = Param(
-        description="Perform Yara analysis", default=False
+        description="Perform Yara analysis; empty strings are rejected", default=False
     )
-
-    def __init__(self, **data: Any) -> None:
-        legacy_parameters = dict(data)
-        if "attempts" in data:
-            data["attempts"] = normalize_attempts(data["attempts"])
-        if data.get("force_yara_analysis") == "":
-            data["force_yara_analysis"] = False
-        super().__init__(**data)
-        self._legacy_parameters = legacy_parameters
 
 
 class ApiKeyOutput(ActionOutput):
@@ -691,16 +676,7 @@ def detonate_file(
             message = "Successfully retrieved overview and analysis"
             soar.set_summary(summary)
             soar.set_message(message)
-            output = DetonateFileOutput(**result_data)
-            # Return ActionResult to preserve the legacy parameter record.
-            result = ActionResult(
-                status=True,
-                message=message,
-                param=params._legacy_parameters,
-            )
-            result.add_data(output.model_dump(by_alias=True))
-            result.set_summary(summary.model_dump(by_alias=True))
-            return result
+            return DetonateFileOutput(**result_data)
 
         analysis_name = (
             "analysis" if analysis_type == "all" else f"{analysis_type} analysis"
@@ -712,7 +688,7 @@ def detonate_file(
     result = ActionResult(
         status=False,
         message=message,
-        param=params._legacy_parameters,
+        param=params.model_dump(),
     )
     if sha256 and (progress or polling):
         if result_data:

@@ -15,68 +15,15 @@
 
 import json
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
-from soar_sdk.action_results import (
-    MakeRequestOutput as SDKMakeRequestOutput,
-    OutputField,
-)
+from httpx2 import QueryParams
+from soar_sdk.action_results import MakeRequestOutput
 from soar_sdk.exceptions import ActionFailure
-from soar_sdk.field_utils import parse_json_schema_extra
-from soar_sdk.params import MakeRequestParams as SDKMakeRequestParams, Param
+from soar_sdk.params import MakeRequestParams
 
 from ..asset import Asset
 from ..helper import request
-
-
-SUPPORTED_HTTP_METHODS = parse_json_schema_extra(
-    SDKMakeRequestParams.model_fields["http_method"].json_schema_extra
-)["value_list"]
-VERIFY_SSL_MODES = ("asset", "true", "false")
-
-
-class MakeRequestParams(SDKMakeRequestParams):
-    http_method: str = Param(
-        description=f"HTTP method. Choose from {', '.join(SUPPORTED_HTTP_METHODS)}.",
-        required=False,
-        default="GET",
-        value_list=SUPPORTED_HTTP_METHODS,
-    )
-    endpoint: str = Param(
-        description="Relative Koodous API path, for example /apks",
-        required=True,
-        primary=True,
-    )
-    headers: str = Param(
-        description='HTTP headers as a JSON object with string values, for example {"Accept": "application/json"}. Authorization uses the asset API key.',
-        required=False,
-    )
-    body: str = Param(
-        description='Request body as a JSON object, for example {"key": "value"}.',
-        required=False,
-    )
-    timeout: int = Param(
-        description="Request timeout in seconds. Must be positive. Defaults to 30.",
-        required=False,
-    )
-    verify_ssl: str = Param(
-        description='TLS verification mode: "asset" inherits the asset setting; "true" or "false" overrides it.',
-        required=False,
-        default="asset",
-        value_list=list(VERIFY_SSL_MODES),
-    )
-
-    def __init__(self, **data: Any) -> None:
-        # Accept boolean values from playbooks created before the mode selector.
-        if isinstance(data.get("verify_ssl"), bool):
-            data["verify_ssl"] = str(data["verify_ssl"]).lower()
-        elif isinstance(data.get("verify_ssl"), str):
-            data["verify_ssl"] = data["verify_ssl"].strip().lower()
-        super().__init__(**data)
-
-
-class MakeRequestOutput(SDKMakeRequestOutput):
-    response_body: str = OutputField(alias="response")
 
 
 def _parse_json_object(value: str | None, field_name: str) -> dict[str, Any] | None:
@@ -93,12 +40,6 @@ def _parse_json_object(value: str | None, field_name: str) -> dict[str, Any] | N
 
 def make_request(params: MakeRequestParams, asset: Asset) -> MakeRequestOutput:
     """Send an authenticated request to a relative Koodous API path. Check status_code for HTTP errors even when the action succeeds."""
-    method = params.http_method.strip().upper()
-    if method not in SUPPORTED_HTTP_METHODS:
-        raise ActionFailure(
-            f"http_method must be one of {', '.join(SUPPORTED_HTTP_METHODS)}"
-        )
-
     endpoint = params.endpoint.strip()
     try:
         parsed_endpoint = urlsplit(endpoint)
@@ -111,28 +52,30 @@ def make_request(params: MakeRequestParams, asset: Asset) -> MakeRequestOutput:
         raise ActionFailure("endpoint path must begin with a single '/'")
     if any(segment in {".", ".."} for segment in path.split("/")):
         raise ActionFailure("endpoint must remain within the Koodous API")
-    query_parameters = parse_qsl(parsed_endpoint.query, keep_blank_values=True)
-    extra_query_parameters = params.query_parameters or ""
-    if extra_query_parameters.lstrip().startswith(("{", "[")):
+    extra_query: str | dict[str, Any] = params.query_parameters or ""
+    if extra_query.lstrip().startswith(("{", "[")):
         try:
-            extra_query = json.loads(extra_query_parameters)
+            extra_query = json.loads(extra_query)
         except json.JSONDecodeError as error:
             raise ActionFailure(
                 "query_parameters must be a JSON object or query string"
             ) from error
         if not isinstance(extra_query, dict):
             raise ActionFailure("query_parameters must be a JSON object")
-        for key, value in extra_query.items():
-            values = value if isinstance(value, list) else [value]
-            if any(isinstance(item, dict | list) for item in values):
-                raise ActionFailure(
-                    "query_parameters values must be scalars or arrays of scalars"
-                )
-            query_parameters.extend((key, item) for item in values)
+        if any(
+            isinstance(item, dict | list)
+            for value in extra_query.values()
+            for item in (value if isinstance(value, list) else [value])
+        ):
+            raise ActionFailure(
+                "query_parameters values must be scalars or arrays of scalars"
+            )
     else:
-        query_parameters.extend(
-            parse_qsl(extra_query_parameters.lstrip("?"), keep_blank_values=True)
-        )
+        extra_query = extra_query.lstrip("?")
+
+    # Combine pairs so values for the same key survive from both sources.
+    query_parameters = QueryParams(parsed_endpoint.query).multi_items()
+    query_parameters.extend(QueryParams(extra_query).multi_items())
 
     headers = _parse_json_object(params.headers, "headers")
     if headers is not None:
@@ -146,21 +89,16 @@ def make_request(params: MakeRequestParams, asset: Asset) -> MakeRequestOutput:
     body = _parse_json_object(params.body, "body")
     if params.timeout is not None and params.timeout <= 0:
         raise ActionFailure("timeout must be a positive number of seconds")
-    if params.verify_ssl not in VERIFY_SSL_MODES:
-        raise ActionFailure(f"verify_ssl must be one of {', '.join(VERIFY_SSL_MODES)}")
-    verify_ssl = None if params.verify_ssl == "asset" else params.verify_ssl == "true"
-
-    # Put both sources in `params` so repeated keys survive HTTPX's URL parameter merge.
     request_endpoint = urlunsplit(("", "", path, "", ""))
     response = request(
         asset,
-        method,
+        params.http_method,
         request_endpoint,
         headers=headers,
         json=body,
         params=query_parameters,
         timeout=params.timeout,
-        verify_ssl=verify_ssl,
+        verify_ssl=params.verify_ssl,
         return_response=True,
         restrict_to_koodous_origin=True,
     )

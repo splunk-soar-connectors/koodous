@@ -13,10 +13,7 @@
 # limitations under the License.
 """Get report action."""
 
-from typing import Any
-
 from httpx2 import RequestError
-from pydantic import PrivateAttr
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import (
     ActionOutput,
@@ -28,12 +25,10 @@ from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
 from ..asset import Asset
-from ..helper import fetch_analysis, normalize_attempts, poll_overview, validate_sha256
+from ..helper import fetch_analysis, poll_overview, validate_sha256
 
 
 class GetReportParams(Params):
-    _legacy_parameters: dict[str, Any] = PrivateAttr(default_factory=dict)
-
     sha256: str | None = Param(
         description="SHA256 hash of file to get analysis of",
         primary=True,
@@ -45,17 +40,10 @@ class GetReportParams(Params):
         cef_types=["vault id", "sha1"],
     )
     attempts: int = Param(
-        description="Number of attempts to make while polling",
+        description="Whole number of attempts to make while polling; fractional values are rejected",
         required=False,
         default=1,
     )
-
-    def __init__(self, **data: Any) -> None:
-        legacy_parameters = dict(data)
-        if "attempts" in data:
-            data["attempts"] = normalize_attempts(data["attempts"])
-        super().__init__(**data)
-        self._legacy_parameters = legacy_parameters
 
 
 class ApiKeyOutput(ActionOutput):
@@ -616,7 +604,7 @@ def get_report(
         failed_result = ActionResult(
             False,
             message,
-            param=params._legacy_parameters,
+            param=params.model_dump(),
         )
         if result_data:
             failed_result.add_data(result_data)
@@ -629,13 +617,4 @@ def get_report(
     message = "Successfully retrieved overview and analysis"
     soar.set_summary(summary)
     soar.set_message(message)
-    output = GetReportOutput(**result_data)
-    # Return ActionResult to preserve the legacy parameter record.
-    result = ActionResult(
-        status=True,
-        message=message,
-        param=params._legacy_parameters,
-    )
-    result.add_data(output.model_dump(by_alias=True))
-    result.set_summary(summary.model_dump(by_alias=True))
-    return result
+    return GetReportOutput(**result_data)
