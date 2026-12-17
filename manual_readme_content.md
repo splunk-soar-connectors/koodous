@@ -11,5 +11,7 @@
 
 ## Note:
 
-If negative or zero value is passed in the 'attempts' parameter in 'detonate_file' and 'get_report'
-action, it will be considered as 1.
+- Detonate File and Get Report reject fractional `attempts` values; the legacy actions truncated them.
+- Detonate File rejects an empty `force_yara_analysis` value instead of treating it as false.
+- Successful report actions use SDK-validated parameters. `action_result.parameter` may include defaults and coerced values.
+- Zero or negative `attempts` values are treated as 1 in Detonate File and Get Report.
