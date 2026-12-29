@@ -14,7 +14,9 @@
 # and limitations under the License.
 
 # constants relating to '_get_error_message_from_exception'
-KOODOUS_ERR_MSG_UNAVAILABLE = "Error message unavailable. Please check the asset configuration and|or action parameters"
+KOODOUS_ERR_MSG_UNAVAILABLE = (
+    "Error message unavailable. Please check the asset configuration and|or action parameters"
+)
 
 # constants relating to vault file
 KOODOUS_VAULT_ERR_INVALID_VAULT_ID = "Invalid Vault ID"
@@ -32,7 +34,9 @@ KOODOUS_GET_UPLOAD_URL_ENDPOINT = "/apks/{sha256}/get_upload_url"
 KOODOUS_SUCC_TEST_CONNECTIVITY = "Test connectivity passed"
 
 KOODOUS_ERR_TEST_CONNECTIVITY = "Test Connectivity Failed"
-KOODOUS_ERR_INVALID_ATTEMPT_PARAM = "Please provide a valid Integer value in the 'attempts' action parameter. Error: {0}"
+KOODOUS_ERR_INVALID_ATTEMPT_PARAM = (
+    "Please provide a valid Integer value in the 'attempts' action parameter. Error: {0}"
+)
 KOODOUS_ERR_GET_REPORT_PARAMS = "Please specify either 'sha256' or 'vault_id'"
 KOODOUS_ERR_UPLOADING_URL = "Error retrieving upload URL"
 
@@ -40,5 +44,9 @@ KOODOUS_ERR_FILE_NOT_APK = "Please provide a valid apk file"
 
 KOODOUS_DEFAULT_ANALYSIS_TYPE = "all"
 KOODOUS_ANALYSIS_TYPE_LIST = ["all", "static", "dynamic", "yara"]
-KOODOUS_ANALYSIS_TYPES = {"static": "is_static_analyzed", "dynamic": "is_dynamic_analyzed", "yara": "last_yara_analysis_at"}
+KOODOUS_ANALYSIS_TYPES = {
+    "static": "is_static_analyzed",
+    "dynamic": "is_dynamic_analyzed",
+    "yara": "last_yara_analysis_at",
+}
 KOODOUS_DEFAULT_TIMEOUT = 30
