@@ -24,7 +24,7 @@ from bs4 import BeautifulSoup
 from phantom.action_result import ActionResult
 from phantom.base_connector import BaseConnector
 
-from koodous_consts import *
+import koodous_consts as consts
 
 
 class RetVal(tuple):
@@ -48,7 +48,7 @@ class KoodousConnector(BaseConnector):
             self._state = {"app_version": self.get_app_json().get("app_version")}
 
         config = self.get_config()
-        self._base_url = KOODOUS_BASE_URL
+        self._base_url = consts.KOODOUS_BASE_URL
         self._api_key = config["api_key"]
         self._headers = {"Authorization": f"Token {self._api_key}"}
         return phantom.APP_SUCCESS
@@ -65,7 +65,7 @@ class KoodousConnector(BaseConnector):
         """
 
         error_code = None
-        err_msg = KOODOUS_ERR_MSG_UNAVAILABLE
+        err_msg = consts.KOODOUS_ERR_MSG_UNAVAILABLE
 
         try:
             if hasattr(e, "args"):
@@ -217,7 +217,7 @@ class KoodousConnector(BaseConnector):
                 files=files,
                 verify=config.get("verify_server_cert", True),
                 params=params,
-                timeout=KOODOUS_DEFAULT_TIMEOUT,
+                timeout=consts.KOODOUS_DEFAULT_TIMEOUT,
             )
         except Exception as e:
             error_message = self._get_error_message_from_exception(e)
@@ -249,13 +249,17 @@ class KoodousConnector(BaseConnector):
             vault_info = next(iter(vault_info))
         except IndexError:
             return (
-                action_result.set_status(phantom.APP_ERROR, KOODOUS_VAULT_ERR_FILE_NOT_FOUND),
+                action_result.set_status(
+                    phantom.APP_ERROR, consts.KOODOUS_VAULT_ERR_FILE_NOT_FOUND
+                ),
                 None,
                 None,
             )
         except Exception:
             return (
-                action_result.set_status(phantom.APP_ERROR, KOODOUS_VAULT_ERR_INVALID_VAULT_ID),
+                action_result.set_status(
+                    phantom.APP_ERROR, consts.KOODOUS_VAULT_ERR_INVALID_VAULT_ID
+                ),
                 None,
                 None,
             )
@@ -265,10 +269,12 @@ class KoodousConnector(BaseConnector):
         return phantom.APP_SUCCESS, file_sha256, vault_info
 
     def _upload_file(self, action_result, file_info):
-        endpoint = KOODOUS_GET_UPLOAD_URL_ENDPOINT.format(sha256=file_info["metadata"]["sha256"])
+        endpoint = consts.KOODOUS_GET_UPLOAD_URL_ENDPOINT.format(
+            sha256=file_info["metadata"]["sha256"]
+        )
         ret_val, response = self._make_rest_call(endpoint, action_result)
         if phantom.is_fail(ret_val):
-            return action_result.set_status(phantom.APP_ERROR, KOODOUS_ERR_UPLOADING_URL)
+            return action_result.set_status(phantom.APP_ERROR, consts.KOODOUS_ERR_UPLOADING_URL)
 
         upload_url = response.get("upload_url")
 
@@ -292,7 +298,7 @@ class KoodousConnector(BaseConnector):
     ):
         data = {}
 
-        endpoint = KOODOUD_FILE_INFO_ENDPOINT.format(sha256=sha256)
+        endpoint = consts.KOODOUD_FILE_INFO_ENDPOINT.format(sha256=sha256)
         analysis_complete = False
         analysis_response = None
         for i in range(0, attempts):
@@ -304,23 +310,24 @@ class KoodousConnector(BaseConnector):
 
             if (
                 analysis_type == "yara"
-                and response.get(KOODOUS_ANALYSIS_TYPES[analysis_type]) != last_yara_analysis_at
+                and response.get(consts.KOODOUS_ANALYSIS_TYPES[analysis_type])
+                != last_yara_analysis_at
             ):
                 analysis_complete = True
                 break
 
             if (
                 analysis_type in ["static", "dynamic"]
-                and response.get(KOODOUS_ANALYSIS_TYPES[analysis_type])
+                and response.get(consts.KOODOUS_ANALYSIS_TYPES[analysis_type])
             ) or (
-                analysis_type == KOODOUS_DEFAULT_ANALYSIS_TYPE
+                analysis_type == consts.KOODOUS_DEFAULT_ANALYSIS_TYPE
                 and (
-                    response.get(KOODOUS_ANALYSIS_TYPES["static"])
-                    or response.get(KOODOUS_ANALYSIS_TYPES["dynamic"])
+                    response.get(consts.KOODOUS_ANALYSIS_TYPES["static"])
+                    or response.get(consts.KOODOUS_ANALYSIS_TYPES["dynamic"])
                 )
             ):
                 analysis_complete = True
-                endpoint = KOODOUS_ANALYSIS_RESULT_ENDPOINT.format(sha256=sha256)
+                endpoint = consts.KOODOUS_ANALYSIS_RESULT_ENDPOINT.format(sha256=sha256)
                 ret_val, analysis_response = self._make_rest_call(endpoint, action_result)
                 if phantom.is_fail(ret_val):
                     return ret_val
@@ -355,12 +362,14 @@ class KoodousConnector(BaseConnector):
 
         params = {"search": "Whatsapp"}
 
-        ret_val, _ = self._make_rest_call(KOODOUS_APKS_ENDPOINT, action_result, params=params)
+        ret_val, _ = self._make_rest_call(
+            consts.KOODOUS_APKS_ENDPOINT, action_result, params=params
+        )
         if phantom.is_fail(ret_val):
-            self.save_progress(KOODOUS_ERR_TEST_CONNECTIVITY)
+            self.save_progress(consts.KOODOUS_ERR_TEST_CONNECTIVITY)
             return ret_val
 
-        self.save_progress(KOODOUS_SUCC_TEST_CONNECTIVITY)
+        self.save_progress(consts.KOODOUS_SUCC_TEST_CONNECTIVITY)
         return action_result.set_status(phantom.APP_SUCCESS)
 
     def _handle_detonate_file(self, param):
@@ -374,18 +383,19 @@ class KoodousConnector(BaseConnector):
             error_message = self._get_error_message_from_exception(e)
             return RetVal(
                 action_result.set_status(
-                    phantom.APP_ERROR, KOODOUS_ERR_INVALID_ATTEMPT_PARAM.format(error_message)
+                    phantom.APP_ERROR,
+                    consts.KOODOUS_ERR_INVALID_ATTEMPT_PARAM.format(error_message),
                 ),
                 None,
             )
 
         vault_id = param["vault_id"]
-        analysis_type = param.get("analysis_type", KOODOUS_DEFAULT_ANALYSIS_TYPE)
+        analysis_type = param.get("analysis_type", consts.KOODOUS_DEFAULT_ANALYSIS_TYPE)
 
-        if analysis_type not in KOODOUS_ANALYSIS_TYPE_LIST:
+        if analysis_type not in consts.KOODOUS_ANALYSIS_TYPE_LIST:
             return action_result.set_status(
                 phantom.APP_ERROR,
-                f"Please provide a valid input from {KOODOUS_ANALYSIS_TYPE_LIST} in the 'analysis_type' action parameter",
+                f"Please provide a valid input from {consts.KOODOUS_ANALYSIS_TYPE_LIST} in the 'analysis_type' action parameter",
             )
 
         force_yara_analysis = param.get("force_yara_analysis", False)
@@ -395,50 +405,52 @@ class KoodousConnector(BaseConnector):
             return ret_val
 
         if not file_info["name"].endswith(".apk"):
-            return action_result.set_status(phantom.APP_ERROR, KOODOUS_ERR_FILE_NOT_APK)
+            return action_result.set_status(phantom.APP_ERROR, consts.KOODOUS_ERR_FILE_NOT_APK)
 
         if not sha256:
-            return action_result.set_status(phantom.APP_ERROR, KOODOUS_ERR_GET_REPORT_PARAMS)
+            return action_result.set_status(phantom.APP_ERROR, consts.KOODOUS_ERR_GET_REPORT_PARAMS)
 
         last_yara_analysis_at = None
         # First check if this file has already been added
-        endpoint = KOODOUD_FILE_INFO_ENDPOINT.format(sha256=sha256)
+        endpoint = consts.KOODOUD_FILE_INFO_ENDPOINT.format(sha256=sha256)
         ret_val, response = self._make_rest_call(endpoint, action_result)
         if phantom.is_fail(ret_val):
             ret_val = self._upload_file(action_result, file_info)
             if phantom.is_fail(ret_val):
                 return ret_val
-            endpoint = KOODOUD_FILE_INFO_ENDPOINT.format(sha256=sha256)
+            endpoint = consts.KOODOUD_FILE_INFO_ENDPOINT.format(sha256=sha256)
             ret_val, response = self._make_rest_call(endpoint, action_result)
             if phantom.is_fail(ret_val):
                 return ret_val
 
         # Check if we need to run analysis
-        if analysis_type in ["dynamic", KOODOUS_DEFAULT_ANALYSIS_TYPE] and not response.get(
-            KOODOUS_ANALYSIS_TYPES["dynamic"]
+        if analysis_type in ["dynamic", consts.KOODOUS_DEFAULT_ANALYSIS_TYPE] and not response.get(
+            consts.KOODOUS_ANALYSIS_TYPES["dynamic"]
         ):
-            endpoint = KOODOUS_ANALYSIS_ENDPOINT.format(
+            endpoint = consts.KOODOUS_ANALYSIS_ENDPOINT.format(
                 sha256=sha256, analysis_type="analyze_dynamic"
             )
             ret_val, _ = self._make_rest_call(endpoint, action_result, method="post")
             if phantom.is_fail(ret_val):
                 return ret_val
 
-        if analysis_type in ["static", KOODOUS_DEFAULT_ANALYSIS_TYPE] and not response.get(
-            KOODOUS_ANALYSIS_TYPES["static"]
+        if analysis_type in ["static", consts.KOODOUS_DEFAULT_ANALYSIS_TYPE] and not response.get(
+            consts.KOODOUS_ANALYSIS_TYPES["static"]
         ):
-            endpoint = KOODOUS_ANALYSIS_ENDPOINT.format(
+            endpoint = consts.KOODOUS_ANALYSIS_ENDPOINT.format(
                 sha256=sha256, analysis_type="analyze_static"
             )
             ret_val, _ = self._make_rest_call(endpoint, action_result, method="post")
             if phantom.is_fail(ret_val):
                 return ret_val
 
-        if analysis_type in ["yara", KOODOUS_DEFAULT_ANALYSIS_TYPE] and (
-            force_yara_analysis or not response.get(KOODOUS_ANALYSIS_TYPES["yara"])
+        if analysis_type in ["yara", consts.KOODOUS_DEFAULT_ANALYSIS_TYPE] and (
+            force_yara_analysis or not response.get(consts.KOODOUS_ANALYSIS_TYPES["yara"])
         ):
-            last_yara_analysis_at = response.get(KOODOUS_ANALYSIS_TYPES["yara"])
-            endpoint = KOODOUS_ANALYSIS_ENDPOINT.format(sha256=sha256, analysis_type="analyze_yara")
+            last_yara_analysis_at = response.get(consts.KOODOUS_ANALYSIS_TYPES["yara"])
+            endpoint = consts.KOODOUS_ANALYSIS_ENDPOINT.format(
+                sha256=sha256, analysis_type="analyze_yara"
+            )
             ret_val, _ = self._make_rest_call(endpoint, action_result, method="post")
             if phantom.is_fail(ret_val):
                 return ret_val
@@ -460,7 +472,8 @@ class KoodousConnector(BaseConnector):
             error_message = self._get_error_message_from_exception(e)
             return RetVal(
                 action_result.set_status(
-                    phantom.APP_ERROR, KOODOUS_ERR_INVALID_ATTEMPT_PARAM.format(error_message)
+                    phantom.APP_ERROR,
+                    consts.KOODOUS_ERR_INVALID_ATTEMPT_PARAM.format(error_message),
                 ),
                 None,
             )
@@ -472,10 +485,10 @@ class KoodousConnector(BaseConnector):
             if phantom.is_fail(ret_val):
                 return ret_val
             if not file_info["name"].endswith(".apk"):
-                return action_result.set_status(phantom.APP_ERROR, KOODOUS_ERR_FILE_NOT_APK)
+                return action_result.set_status(phantom.APP_ERROR, consts.KOODOUS_ERR_FILE_NOT_APK)
 
         if not sha256:
-            return action_result.set_status(phantom.APP_ERROR, KOODOUS_ERR_GET_REPORT_PARAMS)
+            return action_result.set_status(phantom.APP_ERROR, consts.KOODOUS_ERR_GET_REPORT_PARAMS)
 
         return self._get_report(action_result, sha256, attempts=attempts)
 
@@ -533,7 +546,7 @@ if __name__ == "__main__":
         try:
             print("Accessing the Login page")
             login_url = f"{BaseConnector._get_phantom_base_url()}login"
-            r = requests.get(login_url, verify=verify, timeout=KOODOUS_DEFAULT_TIMEOUT)
+            r = requests.get(login_url, verify=verify, timeout=consts.KOODOUS_DEFAULT_TIMEOUT)
             csrftoken = r.cookies["csrftoken"]
 
             data = dict()
@@ -551,7 +564,7 @@ if __name__ == "__main__":
                 verify=verify,
                 data=data,
                 headers=headers,
-                timeout=KOODOUS_DEFAULT_TIMEOUT,
+                timeout=consts.KOODOUS_DEFAULT_TIMEOUT,
             )
             session_id = r2.cookies["sessionid"]
         except Exception as e:
