@@ -14,9 +14,9 @@
     "utctime_updated": "2026-09-21T23:55:10.659461Z",
     "package_name": "phantom_koodous",
     "main_module": "koodous_connector.py",
-    "min_phantom_version": "5.2.0",
+    "min_phantom_version": "7.0.0",
     "fips_compliant": true,
-    "python_version": "3.9, 3.13",
+    "python_version": "3.13",
     "latest_tested_versions": [
         "developer.koodous.com on July 28, 2022"
     ],
@@ -3135,9 +3135,6 @@
             "versions": "EQ(*)"
         }
     ],
-    "pip39_dependencies": {
-        "wheel": []
-    },
     "pip313_dependencies": {
         "wheel": []
     }
